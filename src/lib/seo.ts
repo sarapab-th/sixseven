@@ -49,9 +49,9 @@ export function buildMetadata({
       images: [ogImage],
     },
     robots: {
-      index: true,
-      follow: true,
-      googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+      index: site.indexable,
+      follow: site.indexable,
+      googleBot: { index: site.indexable, follow: site.indexable, "max-image-preview": "large", "max-snippet": -1 },
     },
     ...(site.googleSiteVerification
       ? { verification: { google: site.googleSiteVerification } }

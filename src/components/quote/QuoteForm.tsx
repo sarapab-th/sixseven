@@ -59,6 +59,20 @@ export function QuoteForm({ payload }: { payload: QuotePayload }) {
     setErrors({});
 
     try {
+      // The file goes first, as a raw stream straight into storage, so a
+      // 100 MB model never has to fit inside the quote request itself.
+      let fileToken = "";
+      let fileName = "";
+      if (payload.file) {
+        const upload = await fetch(`/api/upload?name=${encodeURIComponent(payload.file.name)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: payload.file,
+        });
+        if (!upload.ok) throw new Error(`Upload failed: ${upload.status}`);
+        ({ token: fileToken, name: fileName } = (await upload.json()) as { token: string; name: string });
+      }
+
       const form = new FormData();
       form.set("kind", payload.kind);
       form.set("locale", locale);
@@ -70,7 +84,8 @@ export function QuoteForm({ payload }: { payload: QuotePayload }) {
       form.set("lines", JSON.stringify(payload.summary.lines));
       form.set("website", honeypot.current?.value ?? "");
       form.set("elapsed", String(Date.now() - openedAt.current));
-      if (payload.file) form.set("file", payload.file, payload.file.name);
+      form.set("fileToken", fileToken);
+      form.set("fileName", fileName);
 
       const response = await fetch("/api/quote", { method: "POST", body: form });
       if (!response.ok) throw new Error(`Request failed: ${response.status}`);

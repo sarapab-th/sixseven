@@ -1,17 +1,18 @@
 /**
- * How a quote request reaches the shop.
+ * How a quote request reaches the shop: an email sent through Resend.
  *
- * Tries, in order:
- *   1. Resend      — set RESEND_API_KEY (no extra dependency, plain HTTP)
- *   2. SMTP        — set SMTP_HOST, SMTP_USER, SMTP_PASS (uses nodemailer)
- *   3. A local log — storage/quote-requests.jsonl
+ * Resend is a plain HTTPS API, so it works inside a Cloudflare Worker (SMTP
+ * libraries need raw sockets and do not). Set, as Worker secrets:
+ *   RESEND_API_KEY  — from resend.com
+ *   MAIL_TO         — where notifications go
+ *   MAIL_FROM       — optional; a sender on a domain you verified in Resend.
+ *                     Until then the default onboarding@resend.dev sender can
+ *                     only deliver to the address you signed up to Resend with.
  *
- * Step 3 means nothing is ever silently lost while you are still setting the
- * site up: the request lands on disk even with no mail provider configured.
+ * The quote route also keeps a JSON copy of every request in R2, so a failed
+ * email never means a lost order.
  */
 
-import { appendFile, mkdir } from "node:fs/promises";
-import path from "node:path";
 import { site } from "~/config/site";
 
 export interface MailMessage {
@@ -21,69 +22,48 @@ export interface MailMessage {
   replyTo?: string;
 }
 
-export type MailResult = { delivered: boolean; via: "resend" | "smtp" | "log"; error?: string };
+export type MailResult = { delivered: true } | { delivered: false; error: string };
 
-const LOG_PATH = path.join(process.cwd(), "storage", "quote-requests.jsonl");
-
-export async function sendToShop(message: MailMessage, record: unknown): Promise<MailResult> {
-  // Always keep a local copy — it costs nothing and has saved many a lost order.
-  await logLocally(record);
-
-  const from = process.env.MAIL_FROM ?? `SixSeven Website <onboarding@resend.dev>`;
-  const to = process.env.MAIL_TO ?? site.contact.orders;
-
-  if (process.env.RESEND_API_KEY) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from, to: [to], subject: message.subject,
-          html: message.html, text: message.text,
-          ...(message.replyTo ? { reply_to: message.replyTo } : {}),
-        }),
-      });
-
-      if (response.ok) return { delivered: true, via: "resend" };
-      return { delivered: false, via: "resend", error: `Resend returned ${response.status}` };
-    } catch (error) {
-      return { delivered: false, via: "resend", error: String(error) };
-    }
-  }
-
-  if (process.env.SMTP_HOST) {
-    try {
-      const nodemailer = await import("nodemailer");
-      const transport = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT ?? 587),
-        secure: process.env.SMTP_SECURE === "true",
-        auth: process.env.SMTP_USER
-          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-          : undefined,
-      });
-
-      await transport.sendMail({
-        from, to, subject: message.subject,
-        html: message.html, text: message.text, replyTo: message.replyTo,
-      });
-      return { delivered: true, via: "smtp" };
-    } catch (error) {
-      return { delivered: false, via: "smtp", error: String(error) };
-    }
-  }
-
-  return { delivered: false, via: "log" };
+/**
+ * Read from the Worker's env (secrets in production, .dev.vars locally), the
+ * same place /api/upload looks, so the two can never disagree.
+ */
+export interface MailEnv {
+  RESEND_API_KEY?: string;
+  MAIL_TO?: string;
+  MAIL_FROM?: string;
 }
 
-async function logLocally(record: unknown) {
+export function canSendMail(env: MailEnv): boolean {
+  return Boolean(env.RESEND_API_KEY);
+}
+
+export async function sendToShop(message: MailMessage, env: MailEnv): Promise<MailResult> {
+  const apiKey = env.RESEND_API_KEY;
+  if (!apiKey) return { delivered: false, error: "RESEND_API_KEY is not set" };
+
+  const from = env.MAIL_FROM || "SixSeven Website <onboarding@resend.dev>";
+  const to = env.MAIL_TO || site.contact.orders;
+
   try {
-    await mkdir(path.dirname(LOG_PATH), { recursive: true });
-    await appendFile(LOG_PATH, `${JSON.stringify(record)}\n`, "utf8");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+      }),
+    });
+
+    if (response.ok) return { delivered: true };
+    // Resend explains itself in the body (e.g. an unverified sender domain)
+    const detail = (await response.text()).slice(0, 300);
+    return { delivered: false, error: `Resend ${response.status}: ${detail}` };
   } catch (error) {
-    console.error("[sixseven] could not write the quote log:", error);
+    return { delivered: false, error: String(error) };
   }
 }

@@ -1,0 +1,9 @@
+{
+  // Type-checks worker.ts on its own. It is excluded from tsconfig.json
+  // because it imports the generated .open-next bundle, which TypeScript
+  // must not try to parse (allowJs is on there).
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "allowJs": false, "incremental": false, "plugins": [], "types": ["node"] },
+  "include": ["worker.ts", "src/types/**/*.d.ts"],
+  "exclude": []
+}

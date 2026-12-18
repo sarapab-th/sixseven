@@ -18,6 +18,14 @@ export const site = {
   /** Production domain. Used for canonical URLs, sitemap and OG tags. */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://sixseven.co.th",
 
+  /**
+   * Search engines are told to stay away while the site runs on a temporary
+   * *.workers.dev address, so Google never caches placeholder details or a
+   * URL you will abandon. Point NEXT_PUBLIC_SITE_URL at your real domain and
+   * indexing switches on by itself.
+   */
+  indexable: !/\.workers\.dev(\/|$)/.test(process.env.NEXT_PUBLIC_SITE_URL ?? ""),
+
   /** ---------- CONTACT — replace these with your real details ---------- */
   contact: {
     email: "hello@sixseven.co.th",

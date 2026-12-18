@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sixseven",
+  "account_id": "b1d14b52a6f049f46a158645a9d88485",
+
+  // worker.ts handles file uploads/downloads (streamed straight to R2) and
+  // hands every other request to the Next.js app that OpenNext builds.
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-10",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "sixseven" }],
+
+  // next/image optimisation. Free plan: 5,000 unique transformations a month.
+  "images": { "binding": "IMAGES" },
+
+  // Per-IP limits, counted in each Cloudflare location. Approximate by design.
+  "ratelimits": [
+    { "name": "UPLOAD_LIMITER", "namespace_id": "6701", "simple": { "limit": 10, "period": 60 } },
+    { "name": "QUOTE_LIMITER", "namespace_id": "6702", "simple": { "limit": 5, "period": 60 } }
+  ],
+
+  // Customer uploads and a JSON copy of every quote request.
+  // Enable R2 in the dashboard, then: pnpm wrangler r2 bucket create sixseven-uploads
+  "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "sixseven-uploads" }],
+
+  "observability": { "enabled": true },
+  "upload_source_maps": true
+}

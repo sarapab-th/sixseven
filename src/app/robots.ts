@@ -2,6 +2,11 @@ import type { MetadataRoute } from "next";
 import { site } from "~/config/site";
 
 export default function robots(): MetadataRoute.Robots {
+  // Temporary *.workers.dev address: keep every crawler out (see site.indexable)
+  if (!site.indexable) {
+    return { rules: [{ userAgent: "*", disallow: "/" }] };
+  }
+
   return {
     rules: [
       {

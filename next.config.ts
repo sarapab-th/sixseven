@@ -27,3 +27,8 @@ const nextConfig: NextConfig = {
 };
 
 export default withNextIntl(nextConfig);
+
+// Gives `next dev` local copies of the Cloudflare bindings in wrangler.jsonc
+// (R2, rate limiters), so getCloudflareContext() works outside a Worker too.
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+initOpenNextCloudflareForDev();

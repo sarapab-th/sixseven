@@ -15,3 +15,9 @@ next-env.d.ts
 tsconfig.tsbuildinfo
 __pycache__/
 *.pyc
+
+# Cloudflare / OpenNext build output and local secrets
+.open-next
+.wrangler
+.dev.vars*
+!.dev.vars.example
